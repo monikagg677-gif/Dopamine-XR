@@ -1,0 +1,55 @@
+workflows:
+  dopamine-xr-build:
+    name: Dopamine-XR (RootHide) Build
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      vars:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+        HOMEBREW_NO_INSTALL_CLEANUP: 1
+    scripts:
+      - name: Checkout submodules
+        script: |
+          git submodule update --init --recursive
+
+      - name: Install Procursus & dependencies
+        script: |
+          brew install make libarchive ldid findutils gnu-sed coreutils openssl
+          export PATH="$(brew --prefix make)/libexec/gnubin:$(brew --prefix gnu-sed)/libexec/gnubin:$(brew --prefix findutils)/libexec/gnubin:$(brew --prefix coreutils)/libexec/gnubin:$PATH"
+
+      - name: Install THEOS & SDK
+        script: |
+          export BASEDIR="$(pwd)"
+          export THEOS="${BASEDIR}/theos"
+          mkdir -p "$THEOS/sdks"
+          git clone --recursive https://github.com "$THEOS"
+          curl -fL https://github.com -o "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz"
+          tar -xJf "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz" -C "$THEOS/sdks"
+          rm -f "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz"
+
+      - name: Build trustcache
+        script: |
+          git clone https://github.com
+          cd trustcache
+          export CFLAGS="$CFLAGS -I$(brew --prefix openssl)/include -arch arm64"
+          export LDFLAGS="$LDFLAGS -L$(brew --prefix openssl)/lib -arch arm64"
+          gmake -j$(sysctl -n hw.logicalcpu) OPENSSL=1
+          sudo mkdir -p /opt/procursus/bin
+          sudo cp trustcache /opt/procursus/bin/
+
+      - name: Build Dopamine-XR
+        script: |
+          export BASEDIR="$(pwd)"
+          export THEOS="${BASEDIR}/theos"
+          export PATH="$(brew --prefix make)/libexec/gnubin:$(brew --prefix gnu-sed)/libexec/gnubin:$(brew --prefix findutils)/libexec/gnubin:$(brew --prefix coreutils)/libexec/gnubin:/opt/procursus/bin:$PATH"
+
+          plutil -remove items.4 ./Application/Dopamine/UI/Settings/Credits.plist 2>/dev/null || true
+          plutil -remove items.5 ./Application/Dopamine/UI/Settings/Credits.plist 2>/dev/null || true
+          plutil -insert items.4 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>label</key><string>BUILDER</string></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
+          plutil -insert items.5 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>headerCellClass</key><string>DOCreditsCell</string><key>names</key><array><dict><key>name</key><string>monikagg677-gif</string><key>link</key><string>https://github.com</string></dict></array></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
+
+          gmake -j$(sysctl -n hw.logicalcpu) NIGHTLY=1
+
+    artifacts:
+      - Application/*.ipa
+      - Application/*.tipa
