@@ -134,6 +134,7 @@ static BOOL DOExtractGzippedKernelcache(NSString *sourcePath, NSString *destinat
     return [[self privatePrebootPath] stringByAppendingPathComponent:bootManifestString];
 }
 
+/*
 - (void)locateJailbreakRoot
 {
     if (!gSystemInfo.jailbreakInfo.rootPath) {
@@ -249,6 +250,7 @@ static BOOL DOExtractGzippedKernelcache(NSString *sourcePath, NSString *destinat
     
     return error;
 }
+*/
 
 - (BOOL)isArm64e
 {
@@ -335,6 +337,11 @@ static BOOL DOExtractGzippedKernelcache(NSString *sourcePath, NSString *destinat
 
 - (BOOL)isJailbroken
 {
+/************** roothide specific ***********/
+    if(!jbclient_roothide_jailbroken())
+        return NO;
+/************** roothide specific ********/
+
     [self updateJailbreakState];
     return _isJailbroken;
 }
@@ -365,6 +372,15 @@ static BOOL DOExtractGzippedKernelcache(NSString *sourcePath, NSString *destinat
     [self updateJailbreakState];
     if (!_isJailbroken) return nil;
     return _jailbrokenVersion;
+}
+
+- (NSString *)jailbrokenVersionRootHide
+{
+    NSString *versionFile = JBROOT_PATH(@"/basebin/.version-roothide");
+    if(!versionFile) {
+        return nil;
+    }
+    return [NSString stringWithContentsOfFile:versionFile encoding:NSUTF8StringEncoding error:nil];
 }
 
 - (NSString *)systemVersion
@@ -596,6 +612,9 @@ static BOOL DOExtractGzippedKernelcache(NSString *sourcePath, NSString *destinat
                 else {
                     [[NSData data] writeToFile:safeModePath atomically:YES];
                 }
+/*************************** roothide specific *******************/
+                setBasebinDependency(enabled);
+/*************************** roothide specific *******************/
             }];
         }];
     }
@@ -669,6 +688,7 @@ static BOOL DOExtractGzippedKernelcache(NSString *sourcePath, NSString *destinat
     }
 }
 
+/*
 - (BOOL)isFakelibMounted
 {
     struct statfs fsb;
@@ -737,6 +757,7 @@ static BOOL DOExtractGzippedKernelcache(NSString *sourcePath, NSString *destinat
         actionBlock();
     }
 }
+*/
 
 - (NSString *)accessibleKernelPath
 {
