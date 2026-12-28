@@ -25,12 +25,12 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - name: Xcode Setup
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: '16.4'
+          xcode-version: latest-stable
 
       - name: Checkout
         uses: actions/checkout@main
@@ -92,7 +92,6 @@ jobs:
           export BASEDIR="$(pwd)"
           export THEOS="${BASEDIR}/theos"
 
-          # Credits.plist: удалить items.4/5 если есть, затем вставить
           plutil -remove items.4 ./Application/Dopamine/UI/Settings/Credits.plist 2>/dev/null || true
           plutil -remove items.5 ./Application/Dopamine/UI/Settings/Credits.plist 2>/dev/null || true
           plutil -insert items.4 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>label</key><string>BUILDER</string></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
@@ -111,7 +110,6 @@ jobs:
           if [ -f "$IPA_SRC" ]; then
             mv "$IPA_SRC" "$IPA_DST"
           else
-            echo "WARN: $IPA_SRC not found, searching..."
             FOUND=$(find ./Application -maxdepth 2 -name "*.ipa" | head -n 1)
             if [ -n "$FOUND" ]; then mv "$FOUND" "$IPA_DST"; fi
           fi
@@ -119,7 +117,6 @@ jobs:
           if [ -f "$TIPA_SRC" ]; then
             mv "$TIPA_SRC" "$TIPA_DST"
           else
-            echo "WARN: $TIPA_SRC not found, searching..."
             FOUND=$(find ./Application -maxdepth 2 -name "*.tipa" | head -n 1)
             if [ -n "$FOUND" ]; then mv "$FOUND" "$TIPA_DST"; fi
           fi
