@@ -33,8 +33,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)isBootstrapped;
 - (NSString *)jailbrokenVersion;
 - (NSString *)systemVersion;
+- (NSString *)systemBuild;
 
 - (BOOL)isSupported;
+- (BOOL)isExperimentalJailbreakAvailable;
 - (BOOL)isArm64e;
 - (BOOL)isSPTM;
 - (NSString *)versionSupportString;

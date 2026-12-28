@@ -13,6 +13,8 @@
 #import <sys/utsname.h>
 #import <sys/stat.h>
 #import <unistd.h>
+#import <stdio.h>
+#import <zlib.h>
 #import <mach-o/dyld.h>
 #import <libgrabkernel2/libgrabkernel2.h>
 #import <libjailbreak/info.h>
@@ -32,6 +34,41 @@
 int reboot3(uint64_t flags, ...);
 CFPropertyListRef MGCopyAnswer(CFStringRef);
 extern char **environ;
+
+static const unsigned long long DORawKernelcacheSize = 56590336ULL;
+
+static BOOL DOExtractGzippedKernelcache(NSString *sourcePath, NSString *destinationPath)
+{
+    gzFile input = gzopen(sourcePath.fileSystemRepresentation, "rb");
+    if (!input) return NO;
+
+    FILE *output = fopen(destinationPath.fileSystemRepresentation, "wb");
+    if (!output) {
+        gzclose(input);
+        return NO;
+    }
+
+    unsigned char buffer[64 * 1024];
+    unsigned long long total = 0;
+    BOOL success = YES;
+    int bytesRead = 0;
+    while ((bytesRead = gzread(input, buffer, sizeof(buffer))) > 0) {
+        if (fwrite(buffer, 1, (size_t)bytesRead, output) != (size_t)bytesRead) {
+            success = NO;
+            break;
+        }
+        total += (unsigned long long)bytesRead;
+    }
+    if (bytesRead < 0) success = NO;
+    if (gzclose(input) != Z_OK) success = NO;
+    if (fclose(output) != 0) success = NO;
+
+    if (!success || total != DORawKernelcacheSize) {
+        [[NSFileManager defaultManager] removeItemAtPath:destinationPath error:nil];
+        return NO;
+    }
+    return YES;
+}
 
 @implementation DOEnvironmentManager
 
@@ -243,6 +280,15 @@ extern char **environ;
 
 - (NSString *)versionSupportString
 {
+    if (![self isSupported]) {
+        NSString *currentVersion = [self systemVersion] ?: @"?";
+        NSString *currentBuild = [self systemBuild];
+        if ([self isExperimentalJailbreakAvailable]) {
+            return [NSString stringWithFormat:DOLocalizedString(@"Support_String_Experimental"), currentVersion, currentBuild];
+        }
+        return [NSString stringWithFormat:DOLocalizedString(@"Support_String_Unsupported"), currentVersion, currentBuild];
+    }
+
     cpu_subtype_t cpuFamily = 0;
     size_t cpuFamilySize = sizeof(cpuFamily);
     sysctlbyname("hw.cpufamily", &cpuFamily, &cpuFamilySize, NULL, 0);
@@ -324,6 +370,17 @@ extern char **environ;
 - (NSString *)systemVersion
 {
     return (__bridge NSString *)MGCopyAnswer((__bridge CFStringRef)@"ProductVersion");
+}
+
+- (NSString *)systemBuild
+{
+    char osBuild[64] = {0};
+    size_t osBuildLen = sizeof(osBuild) - 1;
+    if (sysctlbyname("kern.osversion", osBuild, &osBuildLen, NULL, 0) != 0 || osBuild[0] == '\0') {
+        return @"?";
+    }
+    NSString *build = [NSString stringWithUTF8String:osBuild];
+    return build ?: @"?";
 }
 
 - (BOOL)isBootstrapped
@@ -691,13 +748,28 @@ extern char **environ;
         return @"/System/Library/Caches/com.apple.kernelcaches/kernelcache";
     }
     else {
-        NSString *kernelInApp = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"kernelcache"];
-        if ([[NSFileManager defaultManager] fileExistsAtPath:kernelInApp]) {
-            return kernelInApp;
+        NSString *kernelcachePath = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/kernelcache"];
+
+        // The bundled kernelcache is only valid for the exact device and build it was extracted from.
+        struct utsname systemInfo;
+        BOOL isExpectedDevice = (uname(&systemInfo) == 0 && strcmp(systemInfo.machine, "iPhone11,8") == 0);
+        BOOL isExpectedBuild = [[self systemBuild] isEqualToString:@"22H355"];
+        if (isExpectedDevice && isExpectedBuild) {
+            NSDictionary *existingAttributes = [[NSFileManager defaultManager] attributesOfItemAtPath:kernelcachePath error:nil];
+            if (existingAttributes[NSFileSize] && [existingAttributes[NSFileSize] unsignedLongLongValue] == DORawKernelcacheSize) {
+                return kernelcachePath;
+            }
+
+            NSString *bundledKernel = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"kernelcache.gz"];
+            if ([[NSFileManager defaultManager] fileExistsAtPath:bundledKernel]) {
+                [[DOUIManager sharedInstance] sendLog:@"Extracting Bundled Kernel" debug:NO];
+                if (DOExtractGzippedKernelcache(bundledKernel, kernelcachePath)) {
+                    return kernelcachePath;
+                }
+            }
         }
         
         [[DOUIManager sharedInstance] sendLog:@"Downloading Kernel" debug:NO];
-        NSString *kernelcachePath = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/kernelcache"];
         if (![[NSFileManager defaultManager] fileExistsAtPath:kernelcachePath]) {
             if (grab_images([NSHomeDirectory() stringByAppendingPathComponent:@"Documents"]) == false) return nil;
         }
@@ -792,6 +864,24 @@ extern char **environ;
     }
     
     return false;
+}
+
+- (BOOL)isExperimentalJailbreakAvailable
+{
+    if ([self isSupported]) return NO;
+
+    DOExploitManager *exploitManager = [DOExploitManager sharedManager];
+    DOExploit *kernelExploit = exploitManager.selectedKernelExploit;
+    DOExploit *pacBypass = exploitManager.selectedPACBypass;
+    DOExploit *pplBypass = exploitManager.selectedPPLBypass;
+
+    if (!kernelExploit) return NO;
+    if ([self isPACBypassRequired] && !pacBypass) return NO;
+    if ([self isPPLBypassRequired] && !pplBypass) return NO;
+
+    return [exploitManager isExploitExperimental:kernelExploit] ||
+           [exploitManager isExploitExperimental:pacBypass] ||
+           [exploitManager isExploitExperimental:pplBypass];
 }
 
 - (BOOL)deviceSupportsFaceID

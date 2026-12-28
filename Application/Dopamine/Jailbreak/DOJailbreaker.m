@@ -46,6 +46,13 @@ CFDictionaryRef _CFPreferencesCopyMultipleWithContainer(CFArrayRef keysToFetch, 
 
 //char *_dirhelper(int a, char *dst, size_t size);
 
+static NSString *DOJailbreakerErrorString(const char *cString)
+{
+    if (!cString) return @"unknown";
+    NSString *string = [NSString stringWithUTF8String:cString];
+    return string ?: @"unknown";
+}
+
 NSString *const JBErrorDomain = @"JBErrorDomain";
 typedef NS_ENUM(NSInteger, JBErrorCode) {
     JBErrorCodeFailedToFindKernel            = -1,
@@ -69,7 +76,7 @@ typedef NS_ENUM(NSInteger, JBErrorCode) {
 - (NSError *)gatherSystemInformation
 {
     NSString *kernelPath = [[DOEnvironmentManager sharedManager] accessibleKernelPath];
-    if (!kernelPath) return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedToFindKernel userInfo:@{NSLocalizedDescriptionKey:@"Failed to find kernelcache. Ensure your device is properly connected to the internet. If it still does not work, try installing Dopamine via TrollStore instead."}];
+    if (!kernelPath) return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedToFindKernel userInfo:@{NSLocalizedDescriptionKey:DOLocalizedString(@"Error_Kernelcache_Not_Found")}];
     NSLog(@"Kernel at %@", kernelPath);
 
     NSString *sptmPath = [[DOEnvironmentManager sharedManager] accessibleSPTMPath];
@@ -134,14 +141,16 @@ typedef NS_ENUM(NSInteger, JBErrorCode) {
             });
         }
         if (!_systemInfoXdict) {
-            return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedKernelPatchfinding userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:@"XPF failed with error: (%s)", xpf_get_error()]}];
+            NSString *xpfErrorString = DOJailbreakerErrorString(xpf_get_error());
+            xpf_stop();
+            return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedKernelPatchfinding userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:DOLocalizedString(@"Error_XPF_Failed"), xpfErrorString]}];
         }
         xpf_stop();
     }
     else {
-        NSError *error = [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedKernelPatchfinding userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:@"XPF start failed with error: (%s)", xpf_get_error()]}];
+        NSString *xpfErrorString = DOJailbreakerErrorString(xpf_get_error());
         xpf_stop();
-        return error;
+        return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedKernelPatchfinding userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:DOLocalizedString(@"Error_XPF_Start_Failed"), xpfErrorString]}];
     }
     
     jbinfo_initialize_dynamic_offsets(_systemInfoXdict);
@@ -172,51 +181,65 @@ typedef NS_ENUM(NSInteger, JBErrorCode) {
 
 - (NSError *)doExploitation
 {
-    DOExploit *kernelExploit = [DOExploitManager sharedManager].selectedKernelExploit;
-    DOExploit *pacBypass     = [DOExploitManager sharedManager].selectedPACBypass;
-    DOExploit *pplBypass     = [DOExploitManager sharedManager].selectedPPLBypass;
+    DOExploitManager *exploitManager = [DOExploitManager sharedManager];
+    DOEnvironmentManager *environmentManager = [DOEnvironmentManager sharedManager];
+    DOExploit *kernelExploit = exploitManager.selectedKernelExploit;
+    DOExploit *pacBypass     = exploitManager.selectedPACBypass;
+    DOExploit *pplBypass     = exploitManager.selectedPPLBypass;
 
     if (!kernelExploit) {
-        return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:@"Kernel exploit is required but we did not find any"}];
+        return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:DOLocalizedString(@"Error_No_Kernel_Exploit")}];
     }
-    if (!pacBypass && [DOEnvironmentManager sharedManager].isPACBypassRequired) {
-        return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:@"PAC bypass is required but we did not find any"}];
+    if (!pacBypass && environmentManager.isPACBypassRequired) {
+        return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:DOLocalizedString(@"Error_No_PAC_Bypass")}];
     }
-    if (!pplBypass && [DOEnvironmentManager sharedManager].isPPLBypassRequired) {
-        if ([DOEnvironmentManager sharedManager].isSPTM) {
-            return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:@"SPTM bypass is required but we did not find any"}];
+    if (!pplBypass && environmentManager.isPPLBypassRequired) {
+        if (environmentManager.isSPTM) {
+            return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:DOLocalizedString(@"Error_No_SPTM_Bypass")}];
         }
         else {
-            return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:@"PPL bypass is required but we did not find any"}];
+            return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:DOLocalizedString(@"Error_No_PPL_Bypass")}];
         }
     }
     
-    [[DOUIManager sharedInstance] sendLog:[NSString stringWithFormat:DOLocalizedString(@"Exploiting Kernel (%@)"), kernelExploit.name] debug:NO];
-    if ([kernelExploit load] != 0) return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedLoadingExploit userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:@"Failed to load kernel exploit: %s", dlerror()]}];
-    if ([kernelExploit run] != 0) return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:@"Failed to exploit kernel"}];
+    NSString *kernelExploitLogName = kernelExploit.name;
+    if ([exploitManager isExploitExperimental:kernelExploit]) {
+        kernelExploitLogName = [NSString stringWithFormat:DOLocalizedString(@"Experimental_Exploit_Name"), kernelExploit.name];
+    }
+    [[DOUIManager sharedInstance] sendLog:[NSString stringWithFormat:DOLocalizedString(@"Exploiting Kernel (%@)"), kernelExploitLogName] debug:NO];
+    if ([kernelExploit load] != 0) return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedLoadingExploit userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:DOLocalizedString(@"Error_Failed_Load_Exploit"), kernelExploit.name, DOJailbreakerErrorString(dlerror())]}];
+    if ([kernelExploit run] != 0) return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:DOLocalizedString(@"Error_Failed_Run_Kernel")}];
     
     jbinfo_initialize_boot_constants();
     libjailbreak_translation_init();
     libjailbreak_IOSurface_primitives_init();
     
     if (pacBypass) {
-        [[DOUIManager sharedInstance] sendLog:[NSString stringWithFormat:DOLocalizedString(@"Bypassing PAC (%@)"), pacBypass.name] debug:NO];
-        if ([pacBypass load] != 0) {[kernelExploit cleanup]; return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedLoadingExploit userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:@"Failed to load PAC bypass: %s", dlerror()]}];};
-        if ([pacBypass run] != 0) {[kernelExploit cleanup]; return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:@"Failed to bypass PAC"}];}
+        NSString *pacExploitLogName = pacBypass.name;
+        if ([exploitManager isExploitExperimental:pacBypass]) {
+            pacExploitLogName = [NSString stringWithFormat:DOLocalizedString(@"Experimental_Exploit_Name"), pacBypass.name];
+        }
+        [[DOUIManager sharedInstance] sendLog:[NSString stringWithFormat:DOLocalizedString(@"Bypassing PAC (%@)"), pacExploitLogName] debug:NO];
+        if ([pacBypass load] != 0) {[kernelExploit cleanup]; return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedLoadingExploit userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:DOLocalizedString(@"Error_Failed_Load_Exploit"), pacBypass.name, DOJailbreakerErrorString(dlerror())]}];};
+        if ([pacBypass run] != 0) {[kernelExploit cleanup]; return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:DOLocalizedString(@"Error_Failed_Run_PAC")}];}
         // At this point we presume the PAC bypass has given us stable kcall primitives
         gSystemInfo.jailbreakInfo.usesPACBypass = true;
     }
 
-    if ([[DOEnvironmentManager sharedManager] isPPLBypassRequired]) {
-        if ([DOEnvironmentManager sharedManager].isSPTM) {
-            [[DOUIManager sharedInstance] sendLog:[NSString stringWithFormat:DOLocalizedString(@"Bypassing SPTM (%@)"), pplBypass.name] debug:NO];
+    if (environmentManager.isPPLBypassRequired) {
+        NSString *pplExploitLogName = pplBypass.name;
+        if ([exploitManager isExploitExperimental:pplBypass]) {
+            pplExploitLogName = [NSString stringWithFormat:DOLocalizedString(@"Experimental_Exploit_Name"), pplBypass.name];
+        }
+        if (environmentManager.isSPTM) {
+            [[DOUIManager sharedInstance] sendLog:[NSString stringWithFormat:DOLocalizedString(@"Bypassing SPTM (%@)"), pplExploitLogName] debug:NO];
         }
         else {
-            [[DOUIManager sharedInstance] sendLog:[NSString stringWithFormat:DOLocalizedString(@"Bypassing PPL (%@)"), pplBypass.name] debug:NO];
+            [[DOUIManager sharedInstance] sendLog:[NSString stringWithFormat:DOLocalizedString(@"Bypassing PPL (%@)"), pplExploitLogName] debug:NO];
         }
 
-        if ([pplBypass load] != 0) {[pacBypass cleanup]; [kernelExploit cleanup]; return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedLoadingExploit userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:@"Failed to load PPL bypass: %s", dlerror()]}];};
-        if ([pplBypass run] != 0) {[pacBypass cleanup]; [kernelExploit cleanup]; return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:@"Failed to bypass PPL"}];}
+        if ([pplBypass load] != 0) {[pacBypass cleanup]; [kernelExploit cleanup]; return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedLoadingExploit userInfo:@{NSLocalizedDescriptionKey:[NSString stringWithFormat:DOLocalizedString(@"Error_Failed_Load_Exploit"), pplBypass.name, DOJailbreakerErrorString(dlerror())]}];};
+        if ([pplBypass run] != 0) {[pacBypass cleanup]; [kernelExploit cleanup]; return [NSError errorWithDomain:JBErrorDomain code:JBErrorCodeFailedExploitation userInfo:@{NSLocalizedDescriptionKey:DOLocalizedString(environmentManager.isSPTM ? @"Error_Failed_Run_SPTM" : @"Error_Failed_Run_PPL")}];}
         // At this point we presume the PPL bypass gave us unrestricted phys write primitives
     }
     
@@ -570,6 +593,22 @@ void *boomerang_server(struct boomerang_info *info)
     return nil;
 }
 
+- (NSError *)experimentalContextualizedError:(NSError *)error
+{
+    if (!error) return nil;
+
+    DOExploitManager *exploitManager = [DOExploitManager sharedManager];
+    BOOL isExperimental = [exploitManager isExploitExperimental:exploitManager.selectedKernelExploit] ||
+                          [exploitManager isExploitExperimental:exploitManager.selectedPACBypass] ||
+                          [exploitManager isExploitExperimental:exploitManager.selectedPPLBypass];
+    if (!isExperimental) return error;
+
+    DOEnvironmentManager *environmentManager = [DOEnvironmentManager sharedManager];
+    NSString *notice = [NSString stringWithFormat:DOLocalizedString(@"Experimental_Failure_Notice"), [environmentManager systemVersion] ?: @"?", [environmentManager systemBuild]];
+    NSString *newDescription = [NSString stringWithFormat:@"%@\n\n%@", error.localizedDescription ?: @"", notice];
+    return [NSError errorWithDomain:error.domain code:error.code userInfo:@{NSLocalizedDescriptionKey:newDescription}];
+}
+
 - (void)runWithError:(NSError **)errOut didRemoveJailbreak:(BOOL*)didRemove showLogs:(BOOL *)showLogs
 {
     BOOL removeJailbreakEnabled = [[DOPreferenceManager sharedManager] boolPreferenceValueForKey:@"removeJailbreakEnabled" fallback:NO];
@@ -582,13 +621,36 @@ void *boomerang_server(struct boomerang_info *info)
     uname(&systemInfo);
     NSString *startLog = [NSString stringWithFormat:@"Starting Jailbreak (Model: %s, %@, Configuration: {removeJailbreak=%d, tweakInjection=%d, idownload=%d, appJIT=%d})", systemInfo.machine, NSProcessInfo.processInfo.operatingSystemVersionString, removeJailbreakEnabled, tweaksEnabled, idownloadEnabled, appJITEnabled];
     [[DOUIManager sharedInstance] sendLog:startLog debug:YES];
+
+    DOExploitManager *exploitManager = [DOExploitManager sharedManager];
+    DOEnvironmentManager *environmentManager = [DOEnvironmentManager sharedManager];
+    DOExploit *selectedKernelExploit = exploitManager.selectedKernelExploit;
+    DOExploit *selectedPACBypass = exploitManager.selectedPACBypass;
+    DOExploit *selectedPPLBypass = exploitManager.selectedPPLBypass;
+    BOOL isExperimental = [exploitManager isExploitExperimental:selectedKernelExploit] ||
+                          [exploitManager isExploitExperimental:selectedPACBypass] ||
+                          [exploitManager isExploitExperimental:selectedPPLBypass];
+    if (isExperimental) {
+        NSString *noneString = DOLocalizedString(@"None");
+        NSString *experimentalLog = [NSString stringWithFormat:DOLocalizedString(@"Experimental_Mode_Log"),
+                                     [environmentManager systemVersion] ?: @"?",
+                                     [environmentManager systemBuild],
+                                     selectedKernelExploit.name ?: noneString,
+                                     selectedPPLBypass.name ?: noneString,
+                                     selectedPACBypass.name ?: noneString];
+        [[DOUIManager sharedInstance] sendLog:experimentalLog debug:NO];
+    }
     
     *errOut = [self gatherSystemInformation];
-    if (*errOut) return;
+    if (*errOut) {
+        *errOut = [self experimentalContextualizedError:*errOut];
+        return;
+    }
     *errOut = [self doExploitation];
     if (*errOut) {
         // We don't care about the return value of cleanup at this point, we just need to prevent a panic on exit
         [self cleanUpExploits];
+        *errOut = [self experimentalContextualizedError:*errOut];
         return;
     }
     

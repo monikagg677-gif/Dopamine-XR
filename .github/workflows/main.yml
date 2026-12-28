@@ -99,6 +99,18 @@ jobs:
           export THEOS="${BASEDIR}/theos"
           gmake -j$(sysctl -n hw.logicalcpu) NIGHTLY=1
 
+      - name: XPF Smoke Test (diagnostic)
+        continue-on-error: true
+        run: |
+          set -x
+          uname -m
+          clang -dumpmachine
+          gmake -C BaseBin/XPF CHOMA_PATH=../ChOma CC="clang -arch arm64" output/macos/libxpf.dylib output/macos/xpf_test
+          gzip -dc Application/Dopamine/Resources/kernelcache.gz > /tmp/kernelcache_18.7.9
+          ls -l Application/Dopamine/Resources/kernelcache.gz /tmp/kernelcache_18.7.9
+          md5 Application/Dopamine/Resources/kernelcache.gz /tmp/kernelcache_18.7.9
+          ./BaseBin/XPF/output/macos/xpf_test /tmp/kernelcache_18.7.9
+
       - name: Upload Artifact
         id: dopamine-latest-upload
         uses: actions/upload-artifact@main

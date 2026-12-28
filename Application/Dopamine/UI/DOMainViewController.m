@@ -8,6 +8,7 @@
 #import "DOMainViewController.h"
 #import "DOUIManager.h"
 #import "DOEnvironmentManager.h"
+#import "DOExploitManager.h"
 #import "DOJailbreaker.h"
 #import "DOGlobalAppearance.h"
 #import "DOActionMenuButton.h"
@@ -24,6 +25,12 @@
 @property DOActionMenuButton *updateButton;
 @property(nonatomic) BOOL hideStatusBar;
 @property(nonatomic) BOOL hideHomeIndicator;
+
+- (NSString *)jailbreakButtonTitle;
+- (NSString *)experimentalChainDescription;
+- (void)presentExperimentalWarningWithActionView:(DOActionMenuView *)actionView headerView:(DOHeaderView *)headerView;
+- (void)beginJailbreakWithActionView:(DOActionMenuView *)actionView headerView:(DOHeaderView *)headerView;
+- (void)startJailbreak;
 
 @end
 
@@ -124,29 +131,27 @@
     //Jailbreak Button
     BOOL isJailbroken = [[DOEnvironmentManager sharedManager] isJailbroken] || [[DOEnvironmentManager sharedManager] isJailbrokenWithOtherJailbreak];
     BOOL isSupported = [[DOEnvironmentManager sharedManager] isSupported];
+    BOOL isExperimentalAvailable = [[DOEnvironmentManager sharedManager] isExperimentalJailbreakAvailable];
 
     NSString *jailbreakButtonTitle = [self jailbreakButtonTitle];
         
     UIImage *jailbreakButtonImage;
     if (isSupported)
         jailbreakButtonImage = [UIImage systemImageNamed:@"lock.open" withConfiguration:[DOGlobalAppearance smallIconImageConfiguration]];
+    else if (isExperimentalAvailable)
+        jailbreakButtonImage = [UIImage systemImageNamed:@"exclamationmark.triangle" withConfiguration:[DOGlobalAppearance smallIconImageConfiguration]];
     else
         jailbreakButtonImage = [UIImage systemImageNamed:@"lock.slash" withConfiguration:[DOGlobalAppearance smallIconImageConfiguration]];
     
     self.jailbreakBtn = [[DOJailbreakButton alloc] initWithAction: [UIAction actionWithTitle:jailbreakButtonTitle image:jailbreakButtonImage identifier:@"jailbreak" handler:^(__kindof UIAction * _Nonnull action) {
-        [actionView hide];
-        [self.jailbreakBtn expandButton: self.jailbreakButtonConstraints];
-
-        self.updateButton.userInteractionEnabled = NO;
-        [UIView animateWithDuration:0.75 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:2.0  options: UIViewAnimationOptionCurveEaseInOut animations:^{
-            [headerView setTransform:CGAffineTransformMakeTranslation(0, -25)];
-            self.updateButton.alpha = 0;
-        } completion:nil];
-        
-        [self startJailbreak];
-        
+        if (isSupported) {
+            [self beginJailbreakWithActionView:actionView headerView:headerView];
+        }
+        else if (isExperimentalAvailable) {
+            [self presentExperimentalWarningWithActionView:actionView headerView:headerView];
+        }
     }]];
-    self.jailbreakBtn.enabled = !isJailbroken && isSupported;
+    self.jailbreakBtn.enabled = !isJailbroken && (isSupported || isExperimentalAvailable);
 
     [self.view addSubview:self.jailbreakBtn];
 
@@ -175,19 +180,95 @@
 
 - (NSString *)jailbreakButtonTitle
 {
-    BOOL isJailbroken = [[DOEnvironmentManager sharedManager] isJailbroken];
-    BOOL isSupported = [[DOEnvironmentManager sharedManager] isSupported];
+    DOEnvironmentManager *environmentManager = [DOEnvironmentManager sharedManager];
+    BOOL isJailbroken = environmentManager.isJailbroken || environmentManager.isJailbrokenWithOtherJailbreak;
+    BOOL isSupported = environmentManager.isSupported;
     BOOL removeJailbreakEnabled = [[DOPreferenceManager sharedManager] boolPreferenceValueForKey:@"removeJailbreakEnabled" fallback:NO];
 
-    NSString *jailbreakButtonTitle = DOLocalizedString(@"Button_Jailbreak_Title");
-    if (!isSupported)
-        jailbreakButtonTitle = DOLocalizedString(@"Unsupported");
-    else if (isJailbroken)
-        jailbreakButtonTitle = DOLocalizedString(@"Status_Title_Jailbroken");
-    else if (removeJailbreakEnabled)
-        jailbreakButtonTitle = DOLocalizedString(@"Button_Remove_Jailbreak");
+    if (isJailbroken) {
+        return DOLocalizedString(@"Status_Title_Jailbroken");
+    }
+    if (!isSupported) {
+        if (environmentManager.isExperimentalJailbreakAvailable) {
+            return DOLocalizedString(@"Button_Try_Title");
+        }
+        return DOLocalizedString(@"Unsupported");
+    }
+    if (removeJailbreakEnabled) {
+        return DOLocalizedString(@"Button_Remove_Jailbreak");
+    }
+    return DOLocalizedString(@"Button_Jailbreak_Title");
+}
+
+- (NSString *)experimentalChainDescription
+{
+    DOExploitManager *exploitManager = [DOExploitManager sharedManager];
+    DOEnvironmentManager *environmentManager = [DOEnvironmentManager sharedManager];
+    NSMutableArray<NSString *> *components = [NSMutableArray array];
+
+    DOExploit *kernelExploit = exploitManager.selectedKernelExploit;
+    if (kernelExploit) {
+        [components addObject:[NSString stringWithFormat:@"%@: %@", DOLocalizedString(@"Kernel Exploit"), kernelExploit.name]];
+    }
+
+    if (environmentManager.isPACBypassRequired) {
+        DOExploit *pacBypass = exploitManager.selectedPACBypass;
+        if (pacBypass) {
+            [components addObject:[NSString stringWithFormat:@"%@: %@", DOLocalizedString(@"PAC Bypass"), pacBypass.name]];
+        }
+    }
+
+    if (environmentManager.isPPLBypassRequired) {
+        DOExploit *pplBypass = exploitManager.selectedPPLBypass;
+        if (pplBypass) {
+            NSString *pplLabel = DOLocalizedString(environmentManager.isSPTM ? @"SPTM Bypass" : @"PPL Bypass");
+            [components addObject:[NSString stringWithFormat:@"%@: %@", pplLabel, pplBypass.name]];
+        }
+    }
+
+    return [components componentsJoinedByString:@", "];
+}
+
+- (void)presentExperimentalWarningWithActionView:(DOActionMenuView *)actionView headerView:(DOHeaderView *)headerView
+{
+    DOEnvironmentManager *environmentManager = [DOEnvironmentManager sharedManager];
+    NSString *message = [NSString stringWithFormat:DOLocalizedString(@"Experimental_Warning_Message"),
+                         environmentManager.systemVersion ?: @"?",
+                         environmentManager.systemBuild,
+                         [self experimentalChainDescription]];
+
+    UIAlertController *alertController = [UIAlertController alertControllerWithTitle:DOLocalizedString(@"Experimental_Warning_Title")
+                                                                             message:message
+                                                                      preferredStyle:UIAlertControllerStyleAlert];
+
+    UIAlertAction *cancelAction = [UIAlertAction actionWithTitle:DOLocalizedString(@"Button_Cancel")
+                                                           style:UIAlertActionStyleCancel
+                                                         handler:nil];
+
+    UIAlertAction *tryAction = [UIAlertAction actionWithTitle:DOLocalizedString(@"Button_Try_Confirm")
+                                                        style:UIAlertActionStyleDestructive
+                                                      handler:^(UIAlertAction * _Nonnull action) {
+        [self beginJailbreakWithActionView:actionView headerView:headerView];
+    }];
+
+    [alertController addAction:cancelAction];
+    [alertController addAction:tryAction];
+
+    [self presentViewController:alertController animated:YES completion:nil];
+}
+
+- (void)beginJailbreakWithActionView:(DOActionMenuView *)actionView headerView:(DOHeaderView *)headerView
+{
+    [actionView hide];
+    [self.jailbreakBtn expandButton: self.jailbreakButtonConstraints];
+
+    self.updateButton.userInteractionEnabled = NO;
+    [UIView animateWithDuration:0.75 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:2.0  options: UIViewAnimationOptionCurveEaseInOut animations:^{
+        [headerView setTransform:CGAffineTransformMakeTranslation(0, -25)];
+        self.updateButton.alpha = 0;
+    } completion:nil];
     
-    return jailbreakButtonTitle;
+    [self startJailbreak];
 }
 
 - (void)viewWillAppear:(BOOL)animated

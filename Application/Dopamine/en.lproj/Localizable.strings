@@ -6,8 +6,11 @@
 
 // Jailbreak Button
 "Button_Jailbreak_Title" = "Jailbreak";
+"Button_Try_Title" = "Try";
 "Status_Title_Jailbroken" = "Jailbroken";
 "Unsupported" = "Unsupported";
+"Support_String_Experimental" = "iOS %@ (%@) · experimental mode";
+"Support_String_Unsupported" = "iOS %@ (%@) · not supported";
 
 // Action Menu
 "Menu_Settings_Title" = "Settings";
@@ -103,6 +106,26 @@
 "Apply_Workaround" = "Apply Workaround";
 "Respring_Cancel" = "Cancel";
 
+// Experimental Mode
+"Experimental_Warning_Title" = "Experimental Mode";
+"Experimental_Warning_Message" = "This device is running iOS %@ (%@), which is not officially supported.\n\nThe jailbreak will try an experimental exploit chain (%@). This may fail or cause a kernel panic, reboot, data loss, or require restoring the device.\n\nContinue at your own risk.";
+"Button_Try_Confirm" = "Try Anyway";
+"Experimental_Mode_Log" = "Experimental mode for iOS %@ (%@): kernel=%@, PPL=%@, PAC=%@";
+"Experimental_Exploit_Name" = "%@ (experimental)";
+"Experimental_Failure_Notice" = "Experimental attempt on iOS %@ (%@) failed. This version is not officially supported; the failure does not necessarily indicate a problem with your device. Review the log above or reboot and try again at your own risk.";
+"Error_No_Kernel_Exploit" = "No compatible kernel exploit was found for this device and iOS version.";
+"Error_No_PAC_Bypass" = "No compatible PAC bypass was found for this device and iOS version.";
+"Error_No_PPL_Bypass" = "No compatible PPL bypass was found for this device and iOS version.";
+"Error_No_SPTM_Bypass" = "No compatible SPTM bypass was found for this device and iOS version.";
+"Error_Kernelcache_Not_Found" = "Failed to find kernelcache. Ensure your device is properly connected to the internet or that the bundled kernelcache is present in the app.";
+"Error_XPF_Failed" = "XPF failed with error: %@";
+"Error_XPF_Start_Failed" = "XPF start failed with error: %@";
+"Error_Failed_Load_Exploit" = "Failed to load %@: %@";
+"Error_Failed_Run_Kernel" = "Failed to exploit kernel";
+"Error_Failed_Run_PAC" = "Failed to bypass PAC";
+"Error_Failed_Run_PPL" = "Failed to bypass PPL";
+"Error_Failed_Run_SPTM" = "Failed to bypass SPTM";
+
 // Credits
 "Credits_Button_Discord" = "Discord";
 "Credits_Button_License" = "Licenses";
@@ -120,6 +143,7 @@
 "Building Phys R/W Primitive" = "Building Phys R/W Primitive";
 "Rebooting Userspace" = "Rebooting Userspace";
 "Patchfinding" = "Patchfinding";
+"Checking For Duplicate Apps" = "Checking For Duplicate Apps";
 "Exploiting Kernel (%@)" = "Exploiting Kernel (%@)";
 "Bypassing PAC (%@)" = "Bypassing PAC (%@)";
 "Bypassing PPL (%@)" = "Bypassing PPL (%@)";

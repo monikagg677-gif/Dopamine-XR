@@ -6,8 +6,11 @@
 
 // Jailbreak Button
 "Button_Jailbreak_Title" = "Джейлбрейк";
+"Button_Try_Title" = "Попробовать";
 "Status_Title_Jailbroken" = "Джейлбрейк выполнен";
 "Unsupported" = "Не поддерживается";
+"Support_String_Experimental" = "iOS %@ (%@) · экспериментальный режим";
+"Support_String_Unsupported" = "iOS %@ (%@) · не поддерживается";
 
 // Action Menu
 "Menu_Settings_Title" = "Настройки";
@@ -42,6 +45,8 @@
 "Settings_iDownload" = "iDownload (Терминал разработчика)";
 "Settings_Verbose_Logs" = "Расширенные логи";
 "Settings_Apps_JIT" = "Разрешить JIT в приложениях";
+"Settings_Allow_Old_arm64e_ABI_Libraries" = "Разрешить старые библиотеки arm64e ABI";
+"Settings_Jetsam_Multiplier" = "Множитель Jetsam";
 
 // Settings Buttons
 "Button_Remove_Jailbreak" = "Удалить джейлбрейк";
@@ -53,11 +58,16 @@
 
 // Settings Hints
 "Hint_Hide_Jailbreak" = "\"Скрыть джейлбрейк\" временно удаляет файлы, связанные с джейлбрейком, до следующего джейлбрейка";
-/*Hint_Hide_Jailbreak_Jailbroken*/
+"Hint_Hide_Jailbreak_Jailbroken" = "\"Скрыть джейлбрейк\" можно использовать для временного отключения джейлбрейка, чтобы обойти некоторые методы обнаружения. Это не полностью эффективно и не скрывает всё, но должно привести устройство в состояние, близкое к состоянию после перезагрузки перед повторным выполнением джейлбрейка. Это не полноценная замена RootHide. Для этого параметра не предоставляется поддержка, так как он может вызывать проблемы; используйте его на свой страх и риск.";
 "Section_Jailbreak_Settings" = "Настройки джейлбрейка";
 "Section_Actions" = "Действия";
 "Section_Customization" = "Кастомизация";
 "Section_Exploits" = "Эксплоиты";
+"Section_Boot_Logo" = "Логотип загрузки";
+"Jetsam_Description" = "Jetsam — системная функция, которая автоматически завершает процессы, чьё использование памяти превышает заданный лимит. При установке большого количества твиков этот лимит может быть превышен прямо при запуске, что приводит к циклическим перезапускам процессов. Здесь можно выбрать множитель, на который будет умножаться лимит памяти всех процессов, запускаемых с ограничением памяти. Увеличьте это значение, если процессы зацикливаются или вы наблюдаете странное поведение системы при большом количестве твиков. Чтобы не оказывать негативного влияния на потребление памяти всей системой, рекомендуется выбирать наименьший вариант, при котором система стабильна.";
+"Enabled" = "Включено";
+"Custom_Boot_Logo" = "Пользовательский логотип загрузки";
+"Select_Image" = "Выбрать изображение";
 
 // Settings Alerts
 "Alert_Tweak_Injection_Toggled_Title" = "Перезагрузите Userspace";
@@ -70,7 +80,7 @@
 "Alert_Change_Mobile_Password_Body" = "Установите пароль \"mobile\" пользователя на вашем устройстве, который также можно использовать для доступа root с помощью sudo. Если вы хотите установить пароль root, вы можете сделать это из мобильной оболочки, используя команду \"sudo passwd root\"";
 "Password_Placeholder" = "Пароль";
 "Repeat_Password_Placeholder" = "Повторите пароль";
-/*Password_Auth_Required*/
+"Password_Auth_Required" = "Для изменения пароля пользователя mobile требуется аутентификация.";
 "Button_Change" = "Изменить";
 "Button_Cancel" = "Отмена";
 "Button_Continue" = "Продолжить";
@@ -86,15 +96,35 @@
 "PPL Bypass" = "Обход PPL";
 "SPTM Bypass" = "Обход SPTM";
 "PAC Bypass" = "Обход PAC";
-/*None*/
-/*Recommended*/
+"None" = "Нет";
+"Recommended" = "Рекомендуется";
 
 // DarkSword Workaround
-/*Respring_Required*/
-/*Respring_Required_Message*/
-/*Respring_Required_Notice_A8*/
-/*Apply_Workaround*/
-/*Respring_Cancel*/
+"Respring_Required" = "Требуется перезапуск SpringBoard";
+"Respring_Required_Message" = "Выбранный эксплойт ядра требует создания непрерывного отображения памяти, что на этом устройстве возможно только с помощью специального обходного пути с перезапуском SpringBoard. После перезапуска снова откройте Dopamine и нажмите кнопку джейлбрейка.";
+"Respring_Required_Notice_A8" = "На вашем устройстве обходной путь срабатывает не всегда; возможно, его потребуется применить несколько раз, пока это предупреждение не исчезнет.";
+"Apply_Workaround" = "Применить обходной путь";
+"Respring_Cancel" = "Отмена";
+
+// Experimental Mode
+"Experimental_Warning_Title" = "Экспериментальный режим";
+"Experimental_Warning_Message" = "Устройство работает на iOS %@ (%@), официальная поддержка которой отсутствует.\n\nБудет предпринята попытка экспериментального джейлбрейка (%@). Это может привести к ошибке, панике ядра, перезагрузке, потере данных или необходимости восстановить устройство.\n\nПродолжайте на свой страх и риск.";
+"Button_Try_Confirm" = "Всё равно попробовать";
+"Experimental_Mode_Log" = "Экспериментальный режим для iOS %@ (%@): ядро=%@, PPL=%@, PAC=%@";
+"Experimental_Exploit_Name" = "%@ (экспериментально)";
+"Experimental_Failure_Notice" = "Экспериментальная попытка на iOS %@ (%@) завершилась неудачей. Эта версия официально не поддерживается; сбой не обязательно связан с неисправностью устройства. Изучите журнал выше или перезагрузите устройство и повторите попытку на свой страх и риск.";
+"Error_No_Kernel_Exploit" = "Для этого устройства и версии iOS не найден совместимый эксплойт ядра.";
+"Error_No_PAC_Bypass" = "Для этого устройства и версии iOS не найден совместимый обход PAC.";
+"Error_No_PPL_Bypass" = "Для этого устройства и версии iOS не найден совместимый обход PPL.";
+"Error_No_SPTM_Bypass" = "Для этого устройства и версии iOS не найден совместимый обход SPTM.";
+"Error_Kernelcache_Not_Found" = "Не удалось найти kernelcache. Убедитесь, что устройство подключено к интернету, или что встроенный kernelcache присутствует в приложении.";
+"Error_XPF_Failed" = "XPF завершился с ошибкой: %@";
+"Error_XPF_Start_Failed" = "Не удалось запустить XPF: %@";
+"Error_Failed_Load_Exploit" = "Не удалось загрузить %@: %@";
+"Error_Failed_Run_Kernel" = "Не удалось проэксплуатировать ядро";
+"Error_Failed_Run_PAC" = "Не удалось обойти PAC";
+"Error_Failed_Run_PPL" = "Не удалось обойти PPL";
+"Error_Failed_Run_SPTM" = "Не удалось обойти SPTM";
 
 // Credits
 "Credits_Button_Discord" = "Discord";
@@ -106,13 +136,14 @@
 "Initializing Protection" = "Инициализация защиты";
 "Loading BaseBin TrustCache" = "Получение кэша доверия BaseBin";
 "Applying Bind Mount" = "Применение монтирования с привязкой";
-/*Rebuilding Icon Cache*/
+"Rebuilding Icon Cache" = "Перестроение кэша иконок";
 "Removing Jailbreak" = "Удаление джейлбрейка";
 "Elevating Privileges" = "Повышение прав";
 "Cleaning Up Exploits" = "Очистка эксплоитов";
 "Building Phys R/W Primitive" = "Создание R/W примитива";
 "Rebooting Userspace" = "Перезагрузка Userspace";
 "Patchfinding" = "Поиск патчей";
+"Checking For Duplicate Apps" = "Проверка дублирующихся приложений";
 "Exploiting Kernel (%@)" = "Эксплуатация ядра (%@)";
 "Bypassing PAC (%@)" = "Обход PAC (%@)";
 "Bypassing PPL (%@)" = "Обход PPL (%@)";
@@ -122,4 +153,3 @@
 "Status_Title_Select_Package_Managers" = "Выберите менеджер(ы) пакетов";
 "Select_Package_Managers_Install_Message" = "Если вы не знаете, какой из них выбрать, выберите Sileo";
 "Continue" = "Продолжить";
-
