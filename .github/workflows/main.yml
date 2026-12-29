@@ -1,16 +1,16 @@
-name: "Dopamine-XR (RootHide): build and upload (latest)"
+name: "Dopamine-XR (RootHide): build and upload"
 
 on:
   push:
     branches:
       - '*'
     paths-ignore:
-      - '.gitignore'
+      - ".gitignore"
   pull_request:
     branches:
       - '*'
     paths-ignore:
-      - '.gitignore'
+      - ".gitignore"
   workflow_dispatch:
   schedule:
     - cron: '0 0 1 1 *'
@@ -21,7 +21,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   HOMEBREW_NO_AUTO_UPDATE: 1
@@ -31,44 +31,48 @@ jobs:
   build:
     runs-on: macos-latest
     steps:
-      - name: Xcode Setup (latest)
+      - name: Xcode Setup
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: latest
+          xcode-version: latest-stable
 
-      - name: Checkout (latest)
+      - name: Checkout
         uses: actions/checkout@main
         with:
           submodules: recursive
-          fetch-depth: 1
 
       - name: Install Procursus
         uses: dhinakg/procursus-action@main
         with:
           packages: ldid findutils sed coreutils make
 
-      - name: Install latest GNU Make & libarchive
+      - name: Install better GNU Make
         run: |
-          brew update
-          brew install make libarchive
-          echo "$(brew --prefix make)/libexec/gnubin" >> $GITHUB_PATH
+          brew install make
+          echo "PATH=$(brew --prefix make)/libexec/gnubin:$PATH" >> $GITHUB_ENV
 
-      - name: Install THEOS & latest SDK
+      - name: Install THEOS
         run: |
           set -x
-          export BASEDIR=$(pwd)
-          export THEOS=${BASEDIR}/theos
-          curl -fsSL https://githubusercontent.com -o install-theos.sh
+          export BASEDIR="$(pwd)"
+          export THEOS="${BASEDIR}/theos"
+          mkdir -p $THEOS
+          curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos >> install-theos.sh
+          gsed -E "/^\s*get_theos\s*$/,+1 s/^(\s*)(get_sdks)\s*$/\1mkdir -p \${THEOS}\/sdks\n\1touch \${THEOS}\/sdks\/sdk\n\1\2/g" -i install-theos.sh
           bash install-theos.sh
+          curl -fL https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz --output $THEOS/sdks/iPhoneOS16.5.sdk.tar.xz
+          gunzip $THEOS/sdks/iPhoneOS16.5.sdk.tar.xz
+          tar -xf $THEOS/sdks/iPhoneOS16.5.sdk.tar -C $THEOS/sdks
+          rm $THEOS/sdks/iPhoneOS16.5.sdk.tar
+          cd $BASEDIR
 
-      - name: Build and Install latest trustcache
+      - name: Build and Install trustcache
         run: |
           set -x
-          git clone --depth=1 https://github.com
+          git clone https://github.com/CRKatri/trustcache
           cd trustcache
-          HOST_ARCH=$(uname -m)
-          export CFLAGS="$CFLAGS -I$(brew --prefix openssl)/include -arch ${HOST_ARCH}"
-          export LDFLAGS="$LDFLAGS -L$(brew --prefix openssl)/lib -arch ${HOST_ARCH}"
+          export CFLAGS="$CFLAGS -I$(brew --prefix openssl)/include -arch arm64"
+          export LDFLAGS="$LDFLAGS -L$(brew --prefix openssl)/lib -arch arm64"
           gmake -j$(sysctl -n hw.logicalcpu) OPENSSL=1
           sudo cp trustcache /opt/procursus/bin/
 
@@ -82,15 +86,19 @@ jobs:
           echo "ctimestamp=${TS}" >> $GITHUB_ENV
           echo "shorthash=${SHASH}" >> $GITHUB_ENV
 
+      - name: Install libarchive
+        run: |
+          brew install libarchive
+
       - name: Build
         run: |
           set -x
-          export BASEDIR=$(pwd)
-          export THEOS=${BASEDIR}/theos
+          export BASEDIR="$(pwd)"
+          export THEOS="${BASEDIR}/theos"
           plutil -remove items.4 ./Application/Dopamine/UI/Settings/Credits.plist 2>/dev/null || true
           plutil -remove items.5 ./Application/Dopamine/UI/Settings/Credits.plist 2>/dev/null || true
-          plutil -insert items.4 -xml '<dict><key>cell</key><string>PSGroupCell</string><key>label</key><string>BUILDER</string></dict>' ./Application/Dopamine/UI/Settings/Credits.plist
-          plutil -insert items.5 -xml '<dict><key>cell</key><string>PSGroupCell</string><key>headerCellClass</key><string>DOCreditsCell</string><key>names</key><array><dict><key>name</key><string>${{ github.actor }}</string><key>link</key><string>https://github.com{{ github.repository }}</string></dict></array></dict>' ./Application/Dopamine/UI/Settings/Credits.plist
+          plutil -insert items.4 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>label</key><string>BUILDER</string></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
+          plutil -insert items.5 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>headerCellClass</key><string>DOCreditsCell</string><key>names</key><array><dict><key>name</key><string>${{ github.actor }}</string><key>link</key><string>https://github.com/${{ github.repository }}</string></dict></array></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
           gmake -j$(sysctl -n hw.logicalcpu) NIGHTLY=1
           APP_VERSION="$(cat ./BaseBin/_external/basebin/.version)-$(cat ./BaseBin/_external/basebin/.version-roothide)"
           VERSION="(${APP_VERSION}-$(git rev-parse --short HEAD))-$(TZ=UTC git show -s --date=format-local:'%Y.%m.%d-%Z-%H.%M.%S' --format='%cd' HEAD)"
@@ -98,18 +106,8 @@ jobs:
           TIPA_SRC="./Application/Dopamine-roothide-${APP_VERSION}.tipa"
           IPA_DST="./Application/roothide-Dopamine-${VERSION}.ipa"
           TIPA_DST="./Application/roothide-Dopamine-${VERSION}.tipa"
-          if [ -f "$IPA_SRC" ]; then
-            mv "$IPA_SRC" "$IPA_DST"
-          else
-            FOUND=$(find ./Application -maxdepth 2 -name "*.ipa" | head -n 1)
-            if [ -n "$FOUND" ]; then mv "$FOUND" "$IPA_DST"; fi
-          fi
-          if [ -f "$TIPA_SRC" ]; then
-            mv "$TIPA_SRC" "$TIPA_DST"
-          else
-            FOUND=$(find ./Application -maxdepth 2 -name "*.tipa" | head -n 1)
-            if [ -n "$FOUND" ]; then mv "$FOUND" "$TIPA_DST"; fi
-          fi
+          mv "$IPA_SRC" "$IPA_DST"
+          mv "$TIPA_SRC" "$TIPA_DST"
           echo "version=${VERSION}" >> $GITHUB_ENV
 
       - name: XPF Smoke Test (diagnostic)
@@ -132,16 +130,16 @@ jobs:
         id: dopamine-latest-upload
         uses: actions/upload-artifact@main
         with:
-          name: Dopamine-latest
+          name: Dopamine
           path: |
             ${{ github.workspace }}/Application/roothide-Dopamine-${{ env.version }}.ipa
           archive: false
 
-      - name: Upload Artifact (TIPA)
+      - name: Upload Artifact(TIPA)
         id: dopamine-latest-upload-tipa
         uses: actions/upload-artifact@main
         with:
-          name: Dopamine-TIPA-latest
+          name: Dopamine-TIPA
           path: |
             ${{ github.workspace }}/Application/roothide-Dopamine-${{ env.version }}.tipa
           archive: false

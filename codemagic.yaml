@@ -1,4 +1,4 @@
-workflows:
+﻿workflows:
   dopamine-xr-build:
     name: Dopamine-XR (RootHide) Build
     instance_type: mac_mini_m2
@@ -48,7 +48,7 @@ workflows:
           plutil -remove items.4 ./Application/Dopamine/UI/Settings/Credits.plist 2>/dev/null || true
           plutil -remove items.5 ./Application/Dopamine/UI/Settings/Credits.plist 2>/dev/null || true
           plutil -insert items.4 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>label</key><string>BUILDER</string></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
-          plutil -insert items.5 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>headerCellClass</key><string>DOCreditsCell</string><key>names</key><array><dict><key>name</key><string>monikagg677-gif</string><key>link</key><string>https://github.com</string></dict></array></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
+          plutil -insert items.5 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>headerCellClass</key><string>DOCreditsCell</string><key>names</key><array><dict><key>name</key><string>monikagg677-gif</string><key>link</key><string>https://github.com/monikagg677-gif/Dopamine-XR</string></dict></array></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
 
           gmake -j$(sysctl -n hw.logicalcpu) NIGHTLY=1
 
